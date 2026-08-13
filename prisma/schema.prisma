@@ -1,0 +1,71 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// Strict list of accounts for the Ledger
+enum AccountType {
+  order_balance
+  payment
+  fees
+  payout
+}
+
+// Strict list of order statuses for the frontend
+enum OrderStatus {
+  PENDING_PAYMENT
+  PAYMENT_PROCESSING
+  PAID
+  SETTLED
+  REFUNDED
+  FAILED
+}
+
+model EventLog {
+  id             String   @id @default(cuid())
+  aggregateId    String   @map("aggregated_id")
+  eventType      String   @map("event_type")
+  payload        Json
+  version        Int
+  timestamp      DateTime @default(now()) @db.Timestamptz()
+  idempotencyKey String   @unique @map("idempotency_key")
+
+  @@unique([aggregateId, version])
+  @@index([aggregateId, version])
+  @@map("event_log")
+}
+
+model Ledger {
+  id        String      @id @default(cuid())
+  orderId   String      @map("order_id")
+  account   AccountType
+  debit     Decimal?    @db.Decimal(18,4)
+  credit    Decimal?    @db.Decimal(18,4)
+  timestamp DateTime    @default(now()) @db.Timestamptz()
+
+  // This links the Ledger to the Order table
+  order     Order       @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@map("ledger")
+}
+
+model Order {
+  id          String      @id
+  customerId  String      @map("customer_id")
+  amount      Decimal     @db.Decimal(18,4)
+  fees        Decimal     @db.Decimal(18,4)
+  payout      Decimal     @db.Decimal(18,4)
+  status      OrderStatus @default(PENDING_PAYMENT)
+  version     Int         @default(0)
+  settledAt   DateTime?   @db.Timestamptz()
+  createdAt   DateTime    @default(now()) @db.Timestamptz()
+  updatedAt   DateTime    @updatedAt @db.Timestamptz()
+
+  // This allows the Ledger to find this Order
+  ledgerEntries Ledger[]
+
+  @@map("orders")
+}
